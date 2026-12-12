@@ -1,0 +1,12 @@
+{
+  // Type-checks test/consumer/ against the built package (see test/consumer/elysia2.ts).
+  // `elysia` resolves to the Elysia 2 devDep alias, as a consumer of /elysia2 installs it.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "elysia": ["./node_modules/elysia-v2"]
+    }
+  },
+  "include": ["test/consumer/**/*.ts"],
+  "exclude": ["node_modules"]
+}

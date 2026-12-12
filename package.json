@@ -368,9 +368,10 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run build:lib && bun run build:elysia2-types && bun run build:ui && bun run build:react",
+    "build": "bun run build:lib && bun run build:elysia2-types && bun run build:ui && bun run build:react && bun run build:consumer-types",
     "build:lib": "vp pack",
     "build:elysia2-types": "tsc -p tsconfig.elysia2.build.json && xtandard-kit fix-elysia2-types",
+    "build:consumer-types": "tsc -p tsconfig.consumer.json",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage",
     "test:bun": "bun test ./test/*.bun.test.ts",
@@ -401,7 +402,7 @@
     "examples:portal-embed": "bun scripts/example.ts portal-embed"
   },
   "dependencies": {
-    "@xtandard/kit": "^0.1.1",
+    "@xtandard/kit": "^0.1.5",
     "valibot": "^1.0.0",
     "wouter": "^3.10.0"
   },
