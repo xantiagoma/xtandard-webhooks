@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`@xtandard/webhooks/elysia2` declarations now share the root entry's types.** `dist/types-elysia2` used to carry its own copy of every shared module (core, dispatcher, options, storage, auth). Those copies were interfaces, so values still type-checked across entries, but `handler.core` was typed as the `/elysia2` copy of `WebhooksCore`, not the root entry's. A consumer who augmented a root type, or compared the two by identity, saw two different types. With `@xtandard/kit` `^0.1.5`, every non-Elysia declaration under `types-elysia2` re-exports the package's own chunks; only the Elysia 2 adapter keeps its declarations. A consumer type test (`test/consumer/elysia2.ts`, run at the end of `bun run build`) passes root-entry objects into `/elysia2` and checks that `/elysia2` hands back the root entry's types.
+
 ## v0.3.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-webhooks/compare/v0.2.1...v0.3.0)
