@@ -67,6 +67,27 @@ ALTER TABLE xtandard_webhooks
   MODIFY `key` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
 ```
 
+### Drizzle: every operation through your runner (`run`)
+
+By default each operation runs on `db` in auto-commit mode. With `run`, each operation (`getItem`, `setItem`, `compareAndSwap`, …) is one call to `run(fn)`, and all its statements run on the `db` handed to `fn`: a transaction that sets the tenant first (row-level security everywhere), a replica router, a retry wrapper. `db` is then only read for the dialect.
+
+```ts
+import { sql } from "drizzle-orm";
+import { createDrizzleStorage } from "@xtandard/webhooks/storage/drizzle";
+
+const storage = createDrizzleStorage({
+  db,
+  table: webhooksKv,
+  run: (fn) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant', ${currentTenant()}, true)`); // SET LOCAL
+      return fn(tx);
+    }),
+});
+```
+
+The dispatcher calls storage on its own ticks, outside any request, so a tenant read from request scope (an `AsyncLocalStorage` store) is empty there. Make the runner handle that case, for example by falling back to a role your policies let see every tenant, or run delivery in a split worker (`dispatcher: false` on the panel) whose storage has such a runner.
+
 ## The key model
 
 Root `whk`, slash-delimited, application-namespaced — see the module doc in `src/keys.ts` for the full layout. The load-bearing entry is the **due index**:

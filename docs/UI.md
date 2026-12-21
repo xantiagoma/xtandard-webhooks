@@ -33,7 +33,7 @@ import "@xtandard/webhooks/react/styles.css";
 <WebhooksDashboard apiBaseUrl="/webhooks" initialApplicationKey="acme" />;
 ```
 
-Props (both components unless noted): `apiBaseUrl` (where the panel is mounted), `credentials`/`fetch` (auth plumbing for your setup), `logoUrl`, `theme` (below), `initialApplicationKey` (dashboard only), `token` (portal only). Routing is hash-based inside the embed so it never fights your router. React 18/19 are optional peers — only this subpath needs them.
+Props (both components unless noted): `apiBaseUrl` (where the panel is mounted), `credentials`/`fetch` (auth plumbing for your setup), `logoUrl`, `theme` (below), `initialApplicationKey` (dashboard only), `token` (portal only). Routing is hash-based inside the embed so it never fights your router. React 18/19 are optional peers — only this subpath needs them. Served from another origin with cookies, the panel needs that origin in its `cors` (or `csrf.allowedOrigins`): see [Deployment → CSRF](DEPLOYMENT.md#csrf).
 
 ### Theme
 

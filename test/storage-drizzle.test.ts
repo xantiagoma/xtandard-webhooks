@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { getTableName } from "drizzle-orm";
+import { getTableName, sql } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getTableConfig as getPgTableConfig, text, type PgTable } from "drizzle-orm/pg-core";
 import { pgWebhooksTable } from "../src/drizzle/pg.ts";
@@ -75,5 +75,34 @@ describe("table factories — shape", () => {
     expect((t as unknown as Record<string, unknown>).tenantId).toBeDefined();
     // Accepting extraIndexes must not throw (Drizzle invokes it lazily at SQL-gen).
     expect(() => pgWebhooksTable("kv", { extraIndexes: () => [] })).not.toThrow();
+  });
+});
+
+describe("run: every operation through the caller's runner", () => {
+  test("each operation is one run(fn) call, on the transaction it opens", async () => {
+    const pg = new PGlite();
+    await pg.exec(`CREATE TABLE webhooks_kv (key text PRIMARY KEY, value jsonb NOT NULL)`);
+    const db = drizzle(pg);
+    const tenants: unknown[] = [];
+    const storage = createDrizzleStorage({
+      db,
+      table: pgWebhooksTable("webhooks_kv"),
+      // The RLS shape: a transaction that sets the tenant (SET LOCAL) first.
+      run: (fn) =>
+        db.transaction(async (tx) => {
+          await tx.execute(sql`select set_config('app.tenant', 'acme', true)`);
+          const seen = await tx.execute(sql`select current_setting('app.tenant', true) as t`);
+          tenants.push((seen.rows[0] as { t: unknown }).t);
+          return fn(tx);
+        }),
+    });
+    await storage.setItem("whk/acme/app", { name: "Acme" });
+    expect(await storage.getItem("whk/acme/app")).toEqual({ name: "Acme" });
+    expect(await storage.getKeys("whk/acme/")).toEqual(["whk/acme/app"]);
+    expect(tenants).toEqual(["acme", "acme", "acme"]);
+    // SET LOCAL ends with each transaction.
+    const after = await db.execute(sql`select current_setting('app.tenant', true) as t`);
+    expect([null, ""]).toContain((after.rows[0] as { t: unknown }).t);
+    await pg.close();
   });
 });

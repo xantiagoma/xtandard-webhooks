@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **The panel checks for CSRF, on by default** (`@xtandard/kit` `^0.1.7`). The admin API parses JSON whatever the `Content-Type`, and several actions are bodyless `POST`s (rotate a secret, enable/disable/recover an endpoint, retry a delivery), so a cookie or Basic session relied on `SameSite` alone against a forged cross-site form. Every request other than `GET`/`HEAD`/`OPTIONS` that a cross-site page could send without a CORS preflight is now refused with `403 { code: "CSRF" }`, unless it is same-origin (`Sec-Fetch-Site`, or `Origin` equal to the host) or its `Origin` is trusted (the new `csrf.allowedOrigins`, or the panel's `cors`). JSON requests, `PUT`/`PATCH`/`DELETE`, portal-token and other bearer requests, and non-browser clients (no `Origin`) pass. New panel option `csrf?: WebhooksCsrfOptions | false` (type exported from the root). The bundled UI and the React embeds send `X-Xtandard-Csrf` on bodyless `POST`s, so a cross-origin embed whose CORS lives in the host framework keeps working. See [Deployment → CSRF](https://me.xantiagoma.com/xtandard-webhooks/operations/deployment/#csrf).
+
+### Added
+
+- **`createDrizzleStorage({ run })`**: every operation goes through your runner, for example a transaction that sets the tenant first (`SET LOCAL`) for row-level security. See [Storage](https://me.xantiagoma.com/xtandard-webhooks/storage/#drizzle-every-operation-through-your-runner-run).
+- **`delegatedAuth` receives the framework context**: `authenticate(request, ctx, context)` gets Elysia's context (with `derive`/`resolve`) from the typed `webhooksElysia()` plugin, Hono's `c` or Express's `req`, so a principal your framework already resolved is reused. One-argument resolvers keep working. See [Auth](https://me.xantiagoma.com/xtandard-webhooks/security/auth/#reusing-the-principal-your-framework-already-resolved).
+
+### Fixed
+
+- Docs: the `delegatedAuth` example used a non-existent `resolve` option; it is `authenticate`.
+
 ## v0.3.1
 
 [compare changes](https://github.com/xantiagoma/xtandard-webhooks/compare/v0.3.0...v0.3.1)

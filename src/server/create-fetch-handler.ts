@@ -14,6 +14,7 @@ import {
   requireOneOf,
   resolveUiDir,
   type CorsOptions,
+  type CsrfOptions,
 } from "@xtandard/kit/server";
 import type { AuthProvider } from "../auth/contract.ts";
 import type { AuthorizationProvider } from "../authorization/contract.ts";
@@ -31,6 +32,13 @@ import { handleApiRequest, type ApiContext, type WebhooksPortalOptions } from ".
  * `headers` and `maxAge`.
  */
 export type WebhooksCorsOptions = CorsOptions;
+
+/**
+ * The panel's CSRF check: `allowedOrigins` (a list of origins, or a predicate)
+ * trusted to send form-style requests with cookies, and `enabled` (default
+ * `true`). Origins allowed by `cors` are trusted too.
+ */
+export type WebhooksCsrfOptions = CsrfOptions;
 
 /** Options for the panel handler (shared by every framework adapter). */
 export interface WebhooksPanelOptions {
@@ -91,6 +99,17 @@ export interface WebhooksPanelOptions {
    * works regardless of the host framework. See {@link WebhooksCorsOptions}.
    */
   cors?: WebhooksCorsOptions;
+  /**
+   * CSRF check, **on by default**. Every request other than `GET`/`HEAD`/`OPTIONS`
+   * that a cross-site page could send without a CORS preflight (a `POST` with no
+   * or a form/`text/plain` `Content-Type`, and no bearer token) is refused with
+   * `403 { code: "CSRF" }` unless it is same-origin (`Sec-Fetch-Site`, or
+   * `Origin` equal to the host) or its `Origin` is trusted (`allowedOrigins`, or
+   * allowed by `cors`). JSON requests, `PUT`/`PATCH`/`DELETE`, bearer and
+   * portal-token requests, and non-browser clients (no `Origin`) pass. `false`
+   * turns it off: only when something else already guards mutations.
+   */
+  csrf?: WebhooksCsrfOptions | false;
   /**
    * Delivery-engine configuration. By default the panel creates **and starts**
    * a dispatcher so deliveries flow the moment the panel is mounted. Pass
@@ -202,6 +221,7 @@ export function createFetchHandler(options: WebhooksPanelOptions): CreateFetchHa
     uiDir: options.uiDir ?? resolveUiDir(import.meta.url),
     ...(options.logoUrl !== undefined ? { logoUrl: options.logoUrl } : {}),
     ...(options.cors ? { cors: options.cors } : {}),
+    ...(options.csrf !== undefined ? { csrf: options.csrf } : {}),
     api: (request, path) => handleApiRequest(request, path, apiCtx!),
     tasks: running ? [{ start: () => running.start(), stop: () => running.stop() }] : [],
   });

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { webhooksPanel as bunPanel } from "../src/adapters/bun.ts";
-import { webhooksPanel as elysiaPanel } from "../src/adapters/elysia.ts";
+import { webhooksElysia, webhooksPanel as elysiaPanel } from "../src/adapters/elysia.ts";
 import { webhooksPanel as honoPanel } from "../src/adapters/hono.ts";
+import { delegatedAuth } from "../src/auth/delegated.ts";
 import { createMemoryStorage } from "../src/storage/memory.ts";
 
 describe("bun adapter", () => {
@@ -72,5 +73,48 @@ describe("hono adapter", () => {
     // The same core is reachable on the sub-app for host-side publish().
     expect(await panel.core.getApplication("acme")).not.toBeNull();
     expect(panel.dispatcher).toBeNull();
+  });
+});
+
+describe("delegatedAuth receives the framework context", () => {
+  type User = { id: string } | null;
+
+  test("hono: a principal set by a middleware (c.get)", async () => {
+    const { Hono } = await import("hono");
+    const app = new Hono<{ Variables: { user: User } }>();
+    app.use(async (c, next) => {
+      c.set("user", c.req.header("x-user") ? { id: c.req.header("x-user")! } : null);
+      await next();
+    });
+    const auth = delegatedAuth<{ get(key: "user"): User }>({
+      authenticate: (_request, c) => c?.get("user") ?? null,
+    });
+    app.route(
+      "/webhooks",
+      honoPanel({ storage: createMemoryStorage(), basePath: "/webhooks", auth, dispatcher: false }),
+    );
+    expect((await app.request("/webhooks/api/applications")).status).toBe(401);
+    const res = await app.request("/webhooks/api/applications", { headers: { "x-user": "ada" } });
+    expect(res.status).toBe(200);
+  });
+
+  test("elysia: a principal added by derive", async () => {
+    const { Elysia } = await import("elysia");
+    const app = new Elysia()
+      .derive(({ headers }) => ({ user: headers["x-user"] ? { id: headers["x-user"] } : null }))
+      .use(
+        webhooksElysia({
+          prefix: "/webhooks",
+          storage: createMemoryStorage(),
+          auth: delegatedAuth<{ user: User }>({
+            authenticate: (_request, ctx) => ctx?.user ?? null,
+          }),
+          dispatcher: false,
+        }),
+      );
+    const url = "http://localhost/webhooks/api/applications";
+    expect((await app.handle(new Request(url))).status).toBe(401);
+    const res = await app.handle(new Request(url, { headers: { "x-user": "ada" } }));
+    expect(res.status).toBe(200);
   });
 });
