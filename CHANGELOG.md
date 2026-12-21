@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.3.2
+
+[compare changes](https://github.com/xantiagoma/xtandard-webhooks/compare/v0.3.1...v0.3.2)
+
+Security patch: the panel checks for CSRF, on by default. Same-origin panels, the portal, cross-origin embeds of this release, JSON clients and scripts need no change. A cross-origin embed built from an earlier release, with CORS handled by the host framework, needs its origin in `csrf.allowedOrigins` until it is upgraded. Also: Drizzle storage `run` for row-level security, and the framework context for `delegatedAuth`.
 
 ### Security
 
