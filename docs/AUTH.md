@@ -48,7 +48,7 @@ HTTP Basic with scrypt password hashes (never plaintext at rest), timing-safe ve
 import { delegatedAuth } from "@xtandard/webhooks/auth/delegated";
 
 const auth = delegatedAuth({
-  async resolve(request) {
+  async authenticate(request) {
     const session = await myApp.getSession(request); // your cookie/JWT/IdP
     return session ? { id: session.userId, email: session.email, roles: session.roles } : null;
   },
@@ -56,6 +56,59 @@ const auth = delegatedAuth({
 ```
 
 The integration point for the auth your app already has — the panel never sees credentials, only your resolved principal.
+
+#### Reusing the principal your framework already resolved
+
+`authenticate(request, ctx, context)` also receives the framework context the request arrived with, so a user your middleware already loaded is reused instead of looked up again:
+
+| Mount                                                            | `ctx`                                                          |
+| ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| `webhooksElysia()` (`/elysia`, `/elysia2`)                       | Elysia's handler context, with what `derive` / `resolve` added |
+| `webhooksPanel()` from `/hono`                                   | `c`: read `c.get("user")`, `c.var`                             |
+| `webhooksPanel()` from `/express`                                | `req`: `req.user` (passport), `req.res.locals`                 |
+| `webhooksPanel()` from `/bun`, Elysia `.mount()`, a bare `fetch` | `undefined`                                                    |
+
+`context` is `{ adapter, ctx }`, for a provider shared by several frameworks. Type `ctx` with the generic:
+
+```ts
+import { delegatedAuth } from "@xtandard/webhooks/auth/delegated";
+
+type User = { id: string; roles: string[] } | null;
+
+// Elysia: derive the user once, before the typed plugin
+const app = new Elysia()
+  .derive(async ({ headers }) => ({ user: await sessionUser(headers.cookie) }))
+  .use(
+    webhooksElysia({
+      prefix: "/webhooks",
+      storage,
+      auth: delegatedAuth<{ user: User }>({ authenticate: (_request, ctx) => ctx?.user ?? null }),
+    }),
+  );
+
+// Hono: a middleware sets it
+app.use(async (c, next) => {
+  c.set("user", await sessionUser(c));
+  await next();
+});
+const honoAuth = delegatedAuth<Context<{ Variables: { user: User } }>>({
+  authenticate: (_request, c) => c?.get("user") ?? null,
+});
+
+// Express: passport's req.user, or res.locals
+const expressAuth = delegatedAuth<express.Request>({
+  authenticate: (_request, req) => req?.user ?? req?.res?.locals.user ?? null,
+});
+```
+
+A one-argument `authenticate(request)` keeps working. With `ctx` undefined (the mounts in the last row), resolve from the `Request`, or use the `.wrap()` recipe in [Adapters](ADAPTERS.md#request-context-with-wrap). If you build the `Request` for the panel yourself (your own Node bridge), attach the context with `setRequestContext` from `@xtandard/kit/adapters/node`:
+
+```ts
+import { setRequestContext, toWebRequest } from "@xtandard/kit/adapters/node";
+
+const request = setRequestContext(await toWebRequest(req), { adapter: "node", ctx: req });
+const response = await webhooks.fetch(request);
+```
 
 ## Wiring
 

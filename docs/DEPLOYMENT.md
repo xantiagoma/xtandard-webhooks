@@ -53,13 +53,44 @@ createWebhooksCore({
 
 - **Secrets at rest.** Endpoint signing secrets are stored in your storage backend **unencrypted** (like most self-hosted systems — the DB is the trust boundary). Encrypt the volume/DB, restrict `endpoint:read-secret` (viewers don't get it), and rotate on suspicion. An optional `secretCipher` hook for at-rest encryption is on the roadmap.
 - **The panel is an admin surface.** `auth: none` is a quickstart default, not a deployment. Use basic/delegated auth + roles, or keep the panel off the public internet and expose only the portal.
+- **CSRF is checked by default.** Cookie and Basic sessions make every panel mutation a cross-site request forgery target, so the panel refuses cross-site form-style requests. See [CSRF](#csrf) below.
 - **Portal tokens are bearer credentials** — HTTPS only; rotation of `PORTAL_SECRET` is the revocation story (`docs/PORTAL.md`).
 - **Cloudflare Workers**: the KV adapter works, but there is no long-lived process — schedule delivery with a cron trigger invoking `dispatcher.tick()`.
+
+## CSRF
+
+The panel checks every request other than `GET`, `HEAD` and `OPTIONS` before the admin API runs. **It is on by default.** A browser sends a cross-site request without a CORS preflight only when it is a _simple_ request: a `POST` with no `Content-Type` or a form one (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`). The panel's bodyless actions (rotate a secret, enable/disable/recover an endpoint, retry a delivery) and a forged form are exactly that, so such a request is refused with `403 { error, code: "CSRF" }` unless:
+
+| Passes                                                                                           | Why                                          |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| `Authorization` other than `Basic`: a portal token (`whpt_…`), a bearer token, an API key        | a browser never attaches one by itself       |
+| a JSON body, `PUT`/`PATCH`/`DELETE`, or the `X-Xtandard-Csrf` header the bundled UI sends        | preflighted: a CORS layer allowed its origin |
+| `Sec-Fetch-Site: same-origin` (or `none`), or `Origin` equal to the request host                 | same-origin                                  |
+| `Origin` in `csrf.allowedOrigins`, or allowed by the panel's `cors.origin` (`"*"` trusts nobody) | you trust that origin                        |
+| no `Origin` and no `Sec-Fetch-Site`                                                              | not a browser: curl, a backend, the CLI      |
+
+```ts
+webhooksPanel({
+  storage,
+  csrf: { allowedOrigins: ["https://app.example.com"] }, // or (origin) => boolean
+  // csrf: false,                                        // or { enabled: false }: off
+});
+```
+
+- **Same origin** (the panel mounted in your app, or the standalone server with its own SPA): nothing to do.
+- **Behind a reverse proxy:** nothing to do for current browsers. For browsers without `Sec-Fetch-Site`, pass the public host as `Host` or `X-Forwarded-Host`.
+- **A cross-origin `<WebhooksDashboard>` with cookies** (your app on `app.example.com`, the panel on `admin.example.com`): set the panel's `cors: { origin: ["https://app.example.com"], credentials: true }`; that origin is then trusted. If your framework handles CORS instead, the embed passes too: its bodyless `POST`s carry `X-Xtandard-Csrf` (v0.3.2 and later); with an older embed, list the origin in `csrf.allowedOrigins`.
+- **The portal** authenticates with a `whpt_` bearer token, so it is never blocked.
+- **Scripts and services:** send JSON, or a bearer token. A request with no `Origin` is never blocked.
+- **Opting out:** `csrf: false`, only when something else already guards mutations (a gateway that checks `Origin`, an anti-CSRF token of your own, no browser access at all).
+
+The inspecting receiver (`xtandard-webhooks listen`) and your own webhook intake are server-to-server and not affected.
 
 ## Operational checklist
 
 - [ ] Real storage driver + backups (the message log and secrets live there)
 - [ ] Auth + authorization on the panel; `PORTAL_SECRET` set only if the portal is used
+- [ ] CSRF left on; a cross-origin embed's origin in `cors` or `csrf.allowedOrigins`
 - [ ] `urlPolicy` if untrusted parties register endpoints
 - [ ] Retention configured (`MESSAGE_*`/`AUDIT_*`) — message logs grow unboundedly otherwise
 - [ ] `onDelivery` sink wired to metrics; `delivery.exhausted` hook wired to alerting

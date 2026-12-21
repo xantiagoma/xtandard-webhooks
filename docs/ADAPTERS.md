@@ -2,7 +2,7 @@
 
 One panel, four mounts. Every adapter wraps `createFetchHandler` and exposes the same extras: `.core` (the operations surface — call `core.publish()` from your routes), `.dispatcher` (started by default; `dispatcher: false` for split workers), `.openapi()` (merge into your own docs).
 
-All adapters take the same `WebhooksPanelOptions` (`storage`, `queueStorage`, `basePath`, `auth`, `authorization`, `portal`, `readonly`, `title`, `logoUrl`, `hooks`, `retention`, `onDelivery`, `cors`, `dispatcher`, …).
+All adapters take the same `WebhooksPanelOptions` (`storage`, `queueStorage`, `basePath`, `auth`, `authorization`, `portal`, `readonly`, `title`, `logoUrl`, `hooks`, `retention`, `onDelivery`, `cors`, `csrf`, `dispatcher`, …). The panel checks for CSRF by default: see [Deployment → CSRF](DEPLOYMENT.md#csrf). The typed Elysia plugin, Hono and Express hand a `delegatedAuth` provider their framework context: see [Auth](AUTH.md#reusing-the-principal-your-framework-already-resolved).
 
 ## Bun
 
